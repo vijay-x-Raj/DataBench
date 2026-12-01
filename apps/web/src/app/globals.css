@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+:root {
+  --bg-chalk: #f5f3ec;
+  --bg-rail: #ebe8de;
+  --bg-paper: #fbfaf6;
+  --ink: #22211e;
+  --ink-muted: #5c5952;
+  --rule: #c8c3b4;
+  --rule-soft: #e2dfd5;
+  --vermilion: #d63d22;
+  --vermilion-tint: #fdece9;
+  --cobalt: #1f6feb;
+  --cobalt-tint: #ebf3fe;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    height: 100%;
+    background: var(--bg-chalk);
+    color: var(--ink);
+    font-family: var(--font-work-sans), system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.font-mono-tabular {
+  font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: var(--vermilion);
+  color: var(--bg-paper);
+}
+
+/* Retro-minimal scrollbars matched to warm paper palette */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-rail);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #b9b4a6;
+  border-radius: 4px;
+  border: 2px solid var(--bg-rail);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #928d80;
+}
+
+:focus-visible {
+  outline: 2px solid var(--cobalt);
+  outline-offset: 1px;
+}
