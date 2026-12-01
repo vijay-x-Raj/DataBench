@@ -1,0 +1,25 @@
+[project]
+name = "workbench-api"
+version = "0.1.0"
+description = "FastAPI control plane and out-of-core DuckDB/Arrow interactive query engine"
+requires-python = ">=3.11"
+dependencies = [
+    "anyio>=4.6.0",
+    "duckdb>=1.1.0",
+    "engine-core",
+    "fastapi>=0.115.0",
+    "polars>=1.9.0",
+    "pyarrow>=17.0.0",
+    "python-multipart>=0.0.12",
+    "uvicorn[standard]>=0.32.0",
+]
+
+[tool.uv.sources]
+engine-core = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/workbench_api"]
