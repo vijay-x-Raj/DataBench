@@ -1,0 +1,38 @@
+# Dependencies & Virtualenvs
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.pytest_cache/
+
+# Next.js Build & TypeScript Cache
+.next/
+.next-build/
+out/
+*.tsbuildinfo
+apps/web/next-env.d.ts
+
+# Local Runtime Data & Checkpoints
+.data/
+
+# Environment Secrets
+.env
+.env.local
+.env.*.local
+
+# Impeccable Local Runtime (keep PRODUCT.md, .impeccable/config.json, and surfaces/)
+.impeccable/config.local.json
+.impeccable/hook.cache.json
+.impeccable/questions/
+.impeccable/mocks/
+.impeccable/review/
+
+# Local AI Agent Harness Folders
+.agent/
+.agents/
+.claude/
+.codex/
+.gemini/
