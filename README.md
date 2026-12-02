@@ -33,12 +33,6 @@ A multi-tenant **Cloud SaaS Data Workbench** for Exploratory Data Analysis (EDA)
 └── pyproject.toml           # uv workspace root
 ```
 
-## Quick Start
-
-### Prerequisites
-- **Node.js** 22+ and **npm** 10+
-- **Python** 3.11+ and **uv**
-
 ### Setup & Run
 
 ```bash
