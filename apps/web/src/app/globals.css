@@ -63,3 +63,13 @@
   outline: 2px solid var(--cobalt);
   outline-offset: 1px;
 }
+
+/* Suppress horizontal scrollbar track inside compact toolbars and nav strips */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

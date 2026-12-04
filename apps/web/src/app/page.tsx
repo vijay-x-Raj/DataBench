@@ -27,8 +27,26 @@ export default function WorkbenchPage() {
   } = useWorkbenchStore();
 
   const [splitPct, setSplitPct] = useState(34);
+  const [showLeft, setShowLeft] = useState(true);
+  const [showRight, setShowRight] = useState(true);
   const centreRef = useRef<HTMLDivElement | null>(null);
   const draggingSplitRef = useRef(false);
+
+  // Auto-collapse sidebars on narrow screens so Centre Stage always stays visible
+  useEffect(() => {
+    const syncPanels = () => {
+      if (window.innerWidth < 1024) {
+        setShowLeft(false);
+        setShowRight(false);
+      } else {
+        setShowLeft(true);
+        setShowRight(true);
+      }
+    };
+    syncPanels();
+    window.addEventListener("resize", syncPanels);
+    return () => window.removeEventListener("resize", syncPanels);
+  }, []);
 
   useEffect(() => {
     void loadInitialDatasets();
@@ -64,7 +82,7 @@ export default function WorkbenchPage() {
       <>
         <div
           style={{ height: `${splitPct}%` }}
-          className="min-h-[190px] overflow-hidden"
+          className="min-h-[214px] overflow-hidden"
         >
           <ColumnProfileCards />
         </div>
@@ -84,7 +102,12 @@ export default function WorkbenchPage() {
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#F5F3EC] text-[#22211E]">
-      <TopNavBar />
+      <TopNavBar
+        showLeft={showLeft}
+        showRight={showRight}
+        onToggleLeft={() => setShowLeft((v) => !v)}
+        onToggleRight={() => setShowRight((v) => !v)}
+      />
 
       {healthReport && (isUploading || errorMessage) && (
         <div className="px-3.5 py-1.5 border-b border-[#C8C3B4] bg-[#FBFAF6] flex items-center justify-between text-[11px]">
@@ -118,17 +141,36 @@ export default function WorkbenchPage() {
         </div>
       )}
 
-      <div className="flex-1 flex min-h-0 overflow-hidden">
-        <LeftSidebar />
+      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+        {(showLeft || showRight) && (
+          <div
+            aria-hidden="true"
+            onClick={() => {
+              setShowLeft(false);
+              setShowRight(false);
+            }}
+            className="lg:hidden absolute inset-0 z-20 bg-[#22211E]/25"
+          />
+        )}
+
+        {showLeft && (
+          <div className="absolute inset-y-0 left-0 z-30 lg:static lg:z-auto flex shadow-lg lg:shadow-none">
+            <LeftSidebar />
+          </div>
+        )}
 
         <main
           ref={centreRef}
-          className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#F5F3EC]"
+          className="@container flex-1 flex flex-col min-w-0 min-h-0 bg-[#F5F3EC]"
         >
           {renderCenterStage()}
         </main>
 
-        <RightInspector />
+        {showRight && (
+          <div className="absolute inset-y-0 right-0 z-30 lg:static lg:z-auto flex shadow-lg lg:shadow-none">
+            <RightInspector />
+          </div>
+        )}
       </div>
     </div>
   );

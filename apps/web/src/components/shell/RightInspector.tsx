@@ -129,35 +129,35 @@ export function RightInspector() {
 
             {/* Moments (if numeric) */}
             {column.logical_type === "numeric" && (
-              <div className="bg-[#FBFAF6] border border-[#C8C3B4] rounded-[5px] p-2.5 space-y-1.5">
+              <div className="bg-[#FBFAF6] border border-[#C8C3B4] rounded-[5px] p-2.5 space-y-2">
                 <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#5C5952]">
                   Statistical Moments
                 </div>
-                <div className="grid grid-cols-2 gap-y-1.5 gap-x-2 text-[11px] font-mono-tabular">
-                  <div className="flex justify-between">
-                    <span className="text-[#5C5952]">mean</span>
-                    <span>{fmtNum(column.moments.mean)}</span>
+                <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono-tabular">
+                  <div className="bg-[#F5F3EC] border border-[#E2DFD5] rounded-[3px] px-2 py-1">
+                    <div className="text-[9.5px] text-[#5C5952] uppercase">mean</div>
+                    <div className="font-semibold truncate">{fmtNum(column.moments.mean)}</div>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#5C5952]">std</span>
-                    <span>{fmtNum(column.moments.std)}</span>
+                  <div className="bg-[#F5F3EC] border border-[#E2DFD5] rounded-[3px] px-2 py-1">
+                    <div className="text-[9.5px] text-[#5C5952] uppercase">std</div>
+                    <div className="font-semibold truncate">{fmtNum(column.moments.std)}</div>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#5C5952]">skew</span>
-                    <span
-                      className={
+                  <div className="bg-[#F5F3EC] border border-[#E2DFD5] rounded-[3px] px-2 py-1">
+                    <div className="text-[9.5px] text-[#5C5952] uppercase">skew</div>
+                    <div
+                      className={`font-semibold truncate ${
                         column.moments.skewness !== null &&
                         Math.abs(column.moments.skewness) >= 2
-                          ? "text-[#D63D22] font-semibold"
+                          ? "text-[#D63D22]"
                           : ""
-                      }
+                      }`}
                     >
                       {fmtNum(column.moments.skewness)}
-                    </span>
+                    </div>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#5C5952]">kurt</span>
-                    <span>{fmtNum(column.moments.kurtosis)}</span>
+                  <div className="bg-[#F5F3EC] border border-[#E2DFD5] rounded-[3px] px-2 py-1">
+                    <div className="text-[9.5px] text-[#5C5952] uppercase">kurt</div>
+                    <div className="font-semibold truncate">{fmtNum(column.moments.kurtosis)}</div>
                   </div>
                 </div>
               </div>
@@ -275,7 +275,7 @@ export function RightInspector() {
                 <Wand2 className="w-3 h-3 text-[#D63D22]" />
                 <span>Quick Actions</span>
               </div>
-              <div className="grid grid-cols-2 gap-1.5 text-[10.5px]">
+              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                 {column.null_count > 0 && (
                   <button
                     type="button"

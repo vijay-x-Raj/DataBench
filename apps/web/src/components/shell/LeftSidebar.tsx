@@ -96,7 +96,7 @@ export function LeftSidebar() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter columns..."
               aria-label="Filter columns"
-              className="w-full bg-[#FBFAF6] border border-[#C8C3B4] rounded-[4px] pl-7 pr-2 py-1 text-[11px] text-[#22211E] placeholder:text-[#848075]"
+              className="w-full bg-[#FBFAF6] border border-[#C8C3B4] rounded-[4px] pl-7 pr-2 py-1 text-[11px] text-[#22211E] placeholder:text-[#69655C]"
             />
           </div>
 
@@ -188,7 +188,7 @@ export function LeftSidebar() {
       </div>
 
       {/* Lower: Applied Steps Time-Travel Timeline */}
-      <div className="h-[244px] shrink-0 flex flex-col">
+      <div className="h-[192px] xl:h-[244px] shrink-0 flex flex-col">
         <div className="px-3 py-2 border-b border-[#D6D2C4] flex items-center justify-between">
           <h2 className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[#22211E] flex items-center gap-1.5">
             <Layers className="w-3.5 h-3.5" />
@@ -219,7 +219,7 @@ export function LeftSidebar() {
                     onClick={() => inspectPipelineStep(step.node_key)}
                     className={`w-full text-left p-2 rounded-[5px] border cursor-pointer transition-colors ${
                       isSelected
-                        ? "bg-[#FBFAF6] border-[#D63D22]"
+                        ? "bg-[#FBFAF6] border-[#22211E]"
                         : "bg-[#F5F3EC] border-[#C8C3B4] hover:border-[#22211E]"
                     }`}
                   >
@@ -231,7 +231,7 @@ export function LeftSidebar() {
                         className={`text-[10px] font-mono-tabular px-1.5 py-0.5 rounded-[3px] border shrink-0 ${
                           status?.cache_hit
                             ? "bg-[#DCFCE7] text-[#15803D] border-[#86EFAC]"
-                            : "bg-[#EBF3FE] text-[#1F6FEB] border-[#BFDBFE]"
+                            : "bg-[#EBF3FE] text-[#1652B8] border-[#BFDBFE]"
                         }`}
                       >
                         {hashPrefix}

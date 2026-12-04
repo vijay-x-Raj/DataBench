@@ -139,7 +139,7 @@ export function ExportStudio() {
       {/* Reproducible Code Export */}
       <div className="flex-1 flex flex-col min-h-[320px] rounded-[5px] border border-[#C8C3B4] bg-[#FBFAF6] overflow-hidden">
         <div className="px-3 py-2 bg-[#EBE8DE] border-b border-[#C8C3B4] flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
             <FileCode2 className="w-4 h-4 text-[#1F6FEB]" />
             {(
               [

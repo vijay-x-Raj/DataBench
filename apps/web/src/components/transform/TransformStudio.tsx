@@ -239,7 +239,7 @@ export function TransformStudio() {
         </div>
 
         {/* Operator Controls */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-2 text-[11px]">
+        <div className="grid grid-cols-1 @[540px]:grid-cols-2 @[820px]:grid-cols-4 gap-2 text-[11px]">
           <label className="flex flex-col gap-1">
             <span className="text-[10px] font-semibold uppercase text-[#5C5952]">
               Operation

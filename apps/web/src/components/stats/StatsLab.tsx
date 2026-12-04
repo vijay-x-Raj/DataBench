@@ -269,7 +269,7 @@ export function StatsLab() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3 text-[12px] font-mono-tabular">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[12px] font-mono-tabular">
                   <div className="p-2.5 rounded-[4px] bg-[#F5F3EC] border border-[#E2DFD5]">
                     <div className="text-[10px] text-[#5C5952]">STATISTIC</div>
                     <div className="font-semibold text-[15px]">{hypResult.statistic ?? "—"}</div>
@@ -289,6 +289,7 @@ export function StatsLab() {
                 </div>
 
                 {hypResult.group_summaries && (
+                  <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-[11px] font-mono-tabular">
                     <thead>
                       <tr className="bg-[#EBE8DE] border-y border-[#C8C3B4]">
@@ -311,13 +312,14 @@ export function StatsLab() {
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 )}
               </div>
             )}
           </>
         ) : (
           <>
-            <div className="rounded-[5px] border border-[#C8C3B4] bg-[#FBFAF6] p-3 flex items-center gap-3 text-[11px]">
+            <div className="rounded-[5px] border border-[#C8C3B4] bg-[#FBFAF6] p-3 flex flex-wrap items-center gap-3 text-[11px]">
               <select
                 value={diagKind}
                 onChange={(e) => setDiagKind(e.target.value as "vif" | "mutual_info" | "pca")}

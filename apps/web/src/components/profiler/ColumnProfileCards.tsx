@@ -29,7 +29,7 @@ function ColumnCard({ col, alerts, selected, onSelect }: ColumnCardProps) {
     <button
       type="button"
       onClick={onSelect}
-      className={`w-[228px] shrink-0 text-left p-2.5 rounded-[5px] border flex flex-col justify-between gap-2 cursor-pointer transition-colors ${
+      className={`w-[238px] shrink-0 text-left p-2.5 rounded-[5px] border flex flex-col justify-between gap-1.5 cursor-pointer transition-colors ${
         selected
           ? "bg-[#FDF7F5] border-[#D63D22]"
           : "bg-[#FBFAF6] border-[#C8C3B4] hover:border-[#22211E]"
@@ -71,11 +71,11 @@ function ColumnCard({ col, alerts, selected, onSelect }: ColumnCardProps) {
 
       {/* Bertin Proportional Histogram / Top Categories */}
       <div
-        className="h-[64px] border-b border-[#8C877A] flex items-end gap-[2px] pt-1"
+        className="h-[54px] border-b border-[#8C877A] flex items-end gap-[2px] pt-1"
         aria-label={`Distribution for ${col.name}`}
       >
         {col.histogram.counts.length === 0 ? (
-          <div className="w-full h-full flex items-center justify-center text-[10px] font-mono-tabular text-[#848075]">
+          <div className="w-full h-full flex items-center justify-center text-[10px] font-mono-tabular text-[#69655C]">
             No non-null values
           </div>
         ) : (
@@ -102,7 +102,7 @@ function ColumnCard({ col, alerts, selected, onSelect }: ColumnCardProps) {
       </div>
 
       {/* Aligned 2x2 Metrics Grid */}
-      <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px] font-mono-tabular text-[#5C5952]">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-[10px] font-mono-tabular text-[#5C5952]">
         <div className="flex justify-between gap-1">
           <span>miss</span>
           <span
@@ -152,17 +152,17 @@ export function ColumnProfileCards() {
 
   return (
     <div className="h-full flex flex-col bg-[#F5F3EC] min-h-0">
-      <div className="px-3.5 py-1.5 bg-[#EBE8DE] border-b border-[#C8C3B4] flex items-center justify-between text-[11px] shrink-0">
-        <div className="flex items-center gap-3">
-          <span className="font-semibold uppercase tracking-[0.07em] text-[#22211E]">
+      <div className="px-3.5 py-1.5 bg-[#EBE8DE] border-b border-[#C8C3B4] flex items-center justify-between gap-2 text-[11px] shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="font-semibold uppercase tracking-[0.07em] text-[#22211E] whitespace-nowrap">
             Column Profiles
           </span>
-          <span className="font-mono-tabular text-[#5C5952]">
+          <span className="font-mono-tabular text-[#5C5952] truncate">
             {healthReport.row_count.toLocaleString()} rows ·{" "}
             {healthReport.column_count} cols · {healthReport.ingest_ms} ms
           </span>
         </div>
-        <div className="font-mono-tabular text-[#5C5952]">
+        <div className="font-mono-tabular text-[#5C5952] shrink-0 whitespace-nowrap">
           {healthReport.alerts.length > 0 ? (
             <span className="px-2 py-0.5 rounded-[3px] bg-[#FDECE9] border border-[#F2B5A7] text-[#D63D22] font-semibold">
               {healthReport.alerts.length} alerts
@@ -173,21 +173,23 @@ export function ColumnProfileCards() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-x-auto overflow-y-hidden p-2.5 flex items-stretch gap-2.5">
-        {healthReport.columns.map((col) => {
-          const colAlerts = healthReport.alerts.filter(
-            (a) => a.column === col.name
-          );
-          return (
-            <ColumnCard
-              key={col.name}
-              col={col}
-              alerts={colAlerts}
-              selected={selectedColumn === col.name}
-              onSelect={() => setSelectedColumn(col.name)}
-            />
-          );
-        })}
+      <div className="flex-1 overflow-x-auto overflow-y-hidden min-h-0">
+        <div className="inline-flex min-w-full h-full items-stretch gap-2.5 px-2.5 py-2">
+          {healthReport.columns.map((col) => {
+            const colAlerts = healthReport.alerts.filter(
+              (a) => a.column === col.name
+            );
+            return (
+              <ColumnCard
+                key={col.name}
+                col={col}
+                alerts={colAlerts}
+                selected={selectedColumn === col.name}
+                onSelect={() => setSelectedColumn(col.name)}
+              />
+            );
+          })}
+        </div>
       </div>
     </div>
   );

@@ -206,8 +206,8 @@ export function PipelineCanvas() {
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-[#F5F3EC]">
       {/* Top DAG Toolbar */}
-      <div className="px-3.5 py-2 bg-[#EBE8DE] border-b border-[#C8C3B4] flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3">
+      <div className="px-3.5 py-2 bg-[#EBE8DE] border-b border-[#C8C3B4] flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <h1 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#22211E]">
             Pipeline DAG · Rev {pipeline.revision}
           </h1>
@@ -255,6 +255,7 @@ export function PipelineCanvas() {
           <Background color="#D2CEC0" gap={18} size={1} />
           <Controls />
           <MiniMap
+            className="hidden sm:block"
             nodeColor="#22211E"
             maskColor="rgba(245, 243, 236, 0.72)"
             style={{ background: "#EBE8DE", border: "1px solid #C8C3B4" }}

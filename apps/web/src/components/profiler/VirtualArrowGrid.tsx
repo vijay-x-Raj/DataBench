@@ -31,13 +31,13 @@ const SHORT_TYPE: Record<string, string> = {
 };
 
 function getBaseColumnWidth(col: ColumnProfile): number {
-  const nameLenWidth = col.name.length * 8 + 56;
-  if (col.logical_type === "datetime") return Math.max(188, nameLenWidth);
-  if (col.logical_type === "text") return Math.max(176, nameLenWidth);
+  const nameLenWidth = col.name.length * 8 + 78;
+  if (col.logical_type === "datetime") return Math.max(192, nameLenWidth);
+  if (col.logical_type === "text") return Math.max(180, nameLenWidth);
   if (col.logical_type === "numeric" || col.logical_type === "geo") {
-    return Math.max(132, Math.min(180, nameLenWidth));
+    return Math.max(138, Math.min(210, nameLenWidth));
   }
-  return Math.max(136, Math.min(188, nameLenWidth));
+  return Math.max(140, Math.min(200, nameLenWidth));
 }
 
 export function VirtualArrowGrid() {
@@ -263,17 +263,11 @@ export function VirtualArrowGrid() {
           header: () => {
             const isSorted = sortBy === col.name;
             return (
-              <div
-                className={`flex items-center justify-between gap-1.5 w-full ${
-                  isNumeric ? "flex-row-reverse" : ""
-                }`}
-              >
+              <div className="flex items-center justify-between gap-1.5 w-full min-w-0">
                 <button
                   type="button"
                   onClick={() => setSelectedColumn(col.name)}
-                  className={`flex items-center gap-1.5 min-w-0 cursor-pointer ${
-                    isNumeric ? "flex-row-reverse text-right" : "text-left"
-                  }`}
+                  className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer"
                   title={`${col.name} (${col.physical_type})`}
                 >
                   <span className="truncate font-semibold text-[#22211E]">
@@ -492,22 +486,22 @@ export function VirtualArrowGrid() {
         </div>
 
         {/* Grid Status & Row-Jump Footer */}
-        <div className="h-[34px] shrink-0 bg-[#EBE8DE] border-t border-[#C8C3B4] px-3 flex items-center justify-between text-[11px] font-mono-tabular text-[#5C5952]">
-          <div className="flex items-center gap-3">
-            <span className="text-[#22211E] font-semibold">
+        <div className="h-[34px] shrink-0 bg-[#EBE8DE] border-t border-[#C8C3B4] px-3 flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#5C5952]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="text-[#22211E] font-semibold whitespace-nowrap shrink-0">
               Rows {firstVisibleAbs.toLocaleString()}–
               {lastVisibleAbs.toLocaleString()} of{" "}
               {totalRows.toLocaleString()}
             </span>
-            <span>·</span>
-            <span>
+            <span className="hidden @[620px]:inline shrink-0">·</span>
+            <span className="hidden @[620px]:inline whitespace-nowrap truncate">
               Arrow IPC · 500/page (
               {computeMode === "sample_50k" ? "50k sample" : "full Parquet"})
             </span>
           </div>
 
-          <form onSubmit={handleJumpToRow} className="flex items-center gap-1.5">
-            <label htmlFor="jump-row-input" className="text-[10px] uppercase">
+          <form onSubmit={handleJumpToRow} className="flex items-center gap-1.5 shrink-0">
+            <label htmlFor="jump-row-input" className="hidden @[480px]:inline text-[10px] uppercase whitespace-nowrap">
               Jump row
             </label>
             <input
@@ -516,7 +510,7 @@ export function VirtualArrowGrid() {
               value={jumpInput}
               onChange={(e) => setJumpInput(e.target.value)}
               placeholder={totalRows.toLocaleString()}
-              className="w-24 bg-[#FBFAF6] border border-[#C8C3B4] rounded-[4px] px-2 py-0.5 text-[11px] text-[#22211E]"
+              className="w-20 @[480px]:w-24 bg-[#FBFAF6] border border-[#C8C3B4] rounded-[4px] px-2 py-0.5 text-[11px] text-[#22211E] placeholder:text-[#69655C]"
             />
             <button
               type="submit"
