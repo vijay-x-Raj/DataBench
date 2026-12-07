@@ -4,10 +4,15 @@ import type {
   DatasetHealthReport,
   DatasetSummary,
   DiagnosticsResult,
+  GlobalFilter,
   HypothesisTestResult,
+  LogicalType,
   PipelineExecutionResult,
   PipelineGraph,
   PipelineNode,
+  SemanticRole,
+  SentinelPreviewRequest,
+  SentinelPreviewResponse,
   SplitBranch,
   VizAggregateResponse,
   VizChartType,
@@ -72,6 +77,23 @@ export async function fetchDatasetHealth(
   return (await res.json()) as DatasetHealthReport;
 }
 
+export async function patchDatasetSchema(
+  datasetId: string,
+  overrides: {
+    column: string;
+    logical_type?: LogicalType | "boolean" | null;
+    semantic_role?: SemanticRole | null;
+  }[]
+): Promise<DatasetHealthReport> {
+  const res = await fetch(`${API_BASE_URL}/datasets/${datasetId}/schema`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ overrides }),
+  });
+  if (!res.ok) throw new Error(await parseError(res, "Failed to update column schema"));
+  return (await res.json()) as DatasetHealthReport;
+}
+
 export function uploadCsvWithProgress(
   file: File,
   onUploadProgress: (pct: number) => void
@@ -119,6 +141,21 @@ export async function generateDemoDataset(
   return (await res.json()) as DatasetHealthReport;
 }
 
+export async function fetchSentinelPreview(
+  datasetId: string,
+  payload: SentinelPreviewRequest,
+  signal?: AbortSignal
+): Promise<SentinelPreviewResponse> {
+  const res = await fetch(`${API_BASE_URL}/api/datasets/${datasetId}/sentinel-preview`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    signal,
+  });
+  if (!res.ok) throw new Error(await parseError(res, "Failed to preview sentinel matches"));
+  return (await res.json()) as SentinelPreviewResponse;
+}
+
 export async function fetchArrowWindow(
   datasetId: string,
   params: {
@@ -130,6 +167,7 @@ export async function fetchArrowWindow(
     branch?: SplitBranch;
     sortBy?: string | null;
     sortDir?: "asc" | "desc";
+    filters?: GlobalFilter[];
     signal?: AbortSignal;
   }
 ): Promise<ArrowWindowResult> {
@@ -148,6 +186,9 @@ export async function fetchArrowWindow(
   if (params.sortBy) {
     search.set("sort_by", params.sortBy);
     search.set("sort_dir", params.sortDir ?? "asc");
+  }
+  if (params.filters && params.filters.length > 0) {
+    search.set("filters", JSON.stringify(params.filters));
   }
 
   const res = await fetch(
@@ -238,38 +279,46 @@ export async function fetchNodeHealth(
 // ---------------------------------------------------------------------------
 // Visualisation & Stats Lab APIs
 // ---------------------------------------------------------------------------
-export async function fetchVizAggregate(payload: {
-  dataset_id: string;
-  pipeline_id?: string | null;
-  node_key?: string | null;
-  branch?: SplitBranch;
-  mode: ComputeMode;
-  chart_type: VizChartType;
-  encodings: Record<string, unknown>;
-  filters?: VizFilter[];
-}): Promise<VizAggregateResponse> {
+export async function fetchVizAggregate(
+  payload: {
+    dataset_id: string;
+    pipeline_id?: string | null;
+    node_key?: string | null;
+    branch?: SplitBranch;
+    mode: ComputeMode;
+    chart_type: VizChartType;
+    encodings: Record<string, unknown>;
+    filters?: VizFilter[];
+  },
+  signal?: AbortSignal
+): Promise<VizAggregateResponse> {
   const res = await fetch(`${API_BASE_URL}/viz/aggregate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+    signal,
   });
   if (!res.ok) throw new Error(await parseError(res, "Chart query failed"));
   return (await res.json()) as VizAggregateResponse;
 }
 
-export async function fetchMosaicCube(payload: {
-  dataset_id: string;
-  pipeline_id?: string | null;
-  node_key?: string | null;
-  branch?: SplitBranch;
-  mode: ComputeMode;
-  active_brush: { column: string; values?: string[]; range?: [number, number] } | null;
-  views: { view_id: string; group_by: string[] }[];
-}): Promise<{ query_ms: number; views: Record<string, { key: string; count: number }[]> }> {
+export async function fetchMosaicCube(
+  payload: {
+    dataset_id: string;
+    pipeline_id?: string | null;
+    node_key?: string | null;
+    branch?: SplitBranch;
+    mode: ComputeMode;
+    active_brush: { column: string; values?: string[]; range?: [number, number] } | null;
+    views: { view_id: string; group_by: string[] }[];
+  },
+  signal?: AbortSignal
+): Promise<{ query_ms: number; views: Record<string, { key: string; count: number }[]> }> {
   const res = await fetch(`${API_BASE_URL}/viz/cube/query`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+    signal,
   });
   if (!res.ok) throw new Error(await parseError(res, "Cross-filter cube query failed"));
   return (await res.json()) as {

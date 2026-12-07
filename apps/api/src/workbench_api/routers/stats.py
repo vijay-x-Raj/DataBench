@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from engine_core.stats.lab import run_diagnostics, run_hypothesis_test
-from workbench_api.routers.viz import _resolve_target_parquet
+from workbench_api.routers.viz import _resolve_target_source
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
@@ -47,7 +47,7 @@ class DiagnosticsRequest(BaseModel):
 @router.post("/hypothesis")
 async def stats_hypothesis(body: HypothesisRequest) -> dict[str, Any]:
     def _run() -> dict[str, Any]:
-        pq, cols = _resolve_target_parquet(
+        src, cols = _resolve_target_source(
             dataset_id=body.dataset_id,
             pipeline_id=body.pipeline_id,
             node_key=body.node_key,
@@ -55,7 +55,7 @@ async def stats_hypothesis(body: HypothesisRequest) -> dict[str, Any]:
             mode=body.mode,
         )
         return run_hypothesis_test(
-            parquet_path=pq,
+            source=src,
             allowed_columns=cols,
             test=body.test,
             params=body.params,
@@ -72,7 +72,7 @@ async def stats_hypothesis(body: HypothesisRequest) -> dict[str, Any]:
 @router.post("/diagnostics")
 async def stats_diagnostics(body: DiagnosticsRequest) -> dict[str, Any]:
     def _run() -> dict[str, Any]:
-        pq, cols = _resolve_target_parquet(
+        src, cols = _resolve_target_source(
             dataset_id=body.dataset_id,
             pipeline_id=body.pipeline_id,
             node_key=body.node_key,
@@ -80,7 +80,7 @@ async def stats_diagnostics(body: DiagnosticsRequest) -> dict[str, Any]:
             mode=body.mode,
         )
         return run_diagnostics(
-            parquet_path=pq,
+            source=src,
             allowed_columns=cols,
             kind=body.kind,
             columns=body.columns,

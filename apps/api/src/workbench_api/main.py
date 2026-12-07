@@ -4,6 +4,7 @@ import os
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from workbench_api.routers.datasets import router as datasets_router
 from workbench_api.routers.export import router as export_router
@@ -22,6 +23,7 @@ allowed_origins = os.environ.get(
     "http://localhost:3000,http://127.0.0.1:3000",
 ).split(",")
 
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in allowed_origins if o.strip()],
@@ -44,7 +46,7 @@ async def health_check() -> dict[str, str]:
     return {"status": "ok"}
 
 
-for prefix in ("", "/api/v1"):
+for prefix in ("", "/api", "/api/v1"):
     app.include_router(datasets_router, prefix=prefix)
     app.include_router(pipelines_router, prefix=prefix)
     app.include_router(viz_router, prefix=prefix)

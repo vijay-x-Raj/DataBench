@@ -151,7 +151,7 @@ export function ColumnProfileCards() {
   if (!healthReport) return null;
 
   return (
-    <div className="h-full flex flex-col bg-[#F5F3EC] min-h-0">
+    <div className="h-full flex flex-col bg-[#F5F3EC] min-h-0 min-w-0 overflow-hidden">
       <div className="px-3.5 py-1.5 bg-[#EBE8DE] border-b border-[#C8C3B4] flex items-center justify-between gap-2 text-[11px] shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="font-semibold uppercase tracking-[0.07em] text-[#22211E] whitespace-nowrap">

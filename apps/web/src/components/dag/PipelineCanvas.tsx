@@ -13,7 +13,7 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { AlertTriangle, CheckCircle2, Play, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Pencil, Play, Trash2, Wrench } from "lucide-react";
 import type { NodeCacheStatus, PipelineNode } from "@workbench/ts-contracts";
 import { useWorkbenchStore } from "@/stores/workbenchStore";
 
@@ -22,17 +22,24 @@ interface DagNodeData extends Record<string, unknown> {
   status?: NodeCacheStatus;
   isSelected: boolean;
   onInspect: (key: string) => void;
+  onEdit: (key: string) => void;
   onDelete: (key: string) => void;
 }
 
 function DagOperatorNode({ data }: NodeProps<Node<DagNodeData>>) {
-  const { pNode, status, isSelected, onInspect, onDelete } = data;
+  const { pNode, status, isSelected, onInspect, onEdit, onDelete } = data;
   const isSplit = pNode.category === "split";
   const isSource = pNode.category === "source";
 
   return (
     <div
       onClick={() => onInspect(pNode.node_key)}
+      onDoubleClick={(e) => {
+        if (!isSource) {
+          e.stopPropagation();
+          onEdit(pNode.node_key);
+        }
+      }}
       className={`w-[228px] rounded-[5px] border bg-[#FBFAF6] p-2.5 text-[11px] cursor-pointer transition-colors ${
         isSelected ? "border-[#D63D22]" : "border-[#22211E]"
       }`}
@@ -56,17 +63,30 @@ function DagOperatorNode({ data }: NodeProps<Node<DagNodeData>>) {
         </div>
 
         {!isSource && (
-          <button
-            type="button"
-            title="Remove step"
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete(pNode.node_key);
-            }}
-            className="p-1 rounded-[3px] text-[#5C5952] hover:text-[#D63D22] hover:bg-[#FDECE9] cursor-pointer"
-          >
-            <Trash2 className="w-3 h-3" />
-          </button>
+          <div className="flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              title="Edit step in Transform Studio"
+              onClick={(e) => {
+                e.stopPropagation();
+                onEdit(pNode.node_key);
+              }}
+              className="p-1 rounded-[3px] text-[#5C5952] hover:text-[#1F6FEB] hover:bg-[#EBF3FE] cursor-pointer"
+            >
+              <Pencil className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              title="Remove step and rewire"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete(pNode.node_key);
+              }}
+              className="p-1 rounded-[3px] text-[#5C5952] hover:text-[#D63D22] hover:bg-[#FDECE9] cursor-pointer"
+            >
+              <Trash2 className="w-3 h-3" />
+            </button>
+          </div>
         )}
       </div>
 
@@ -134,17 +154,19 @@ export function PipelineCanvas() {
     isExecutingPipeline,
     inspectPipelineStep,
     replaceAndExecuteNodes,
+    deleteNodeAndRewire,
+    applySuggestedFix,
+    setEditingNodeKey,
     setActiveMode,
   } = useWorkbenchStore();
 
   const handleDeleteNode = async (nodeKey: string) => {
-    if (!pipeline) return;
-    const filtered = pipeline.nodes.filter(
-      (n) =>
-        n.node_key !== nodeKey &&
-        !n.inputs.some((e) => e.source_node_key === nodeKey)
-    );
-    await replaceAndExecuteNodes(filtered);
+    await deleteNodeAndRewire(nodeKey);
+  };
+
+  const handleEditNode = (nodeKey: string) => {
+    setEditingNodeKey(nodeKey);
+    setActiveMode("transform");
   };
 
   const { rfNodes, rfEdges } = useMemo(() => {
@@ -162,6 +184,9 @@ export function PipelineCanvas() {
         isSelected: activeNodeKey === n.node_key,
         onInspect: (k) => {
           void inspectPipelineStep(k);
+        },
+        onEdit: (k) => {
+          handleEditNode(k);
         },
         onDelete: (k) => {
           void handleDeleteNode(k);
@@ -211,15 +236,25 @@ export function PipelineCanvas() {
           <h1 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#22211E]">
             Pipeline DAG · Rev {pipeline.revision}
           </h1>
-          {pipeline.is_valid ? (
+          {(!pipeline.is_valid || pipeline.leakage_status === "error_leakage") ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[#FDECE9] border border-[#F2B5A7] text-[#D63D22] text-[10px] font-mono-tabular font-semibold">
+              <AlertTriangle className="w-3 h-3" />
+              <span>{pipeline.validation_errors[0]?.code ?? "Leakage / DAG Error"}</span>
+            </span>
+          ) : pipeline.leakage_status === "warning_pre_split" ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[#FEF3C7] border border-[#F59E0B] text-[#92400E] text-[10px] font-mono-tabular font-semibold">
+              <AlertTriangle className="w-3 h-3" />
+              <span>Data Leakage Risk (Pre-Split)</span>
+            </span>
+          ) : pipeline.leakage_status === "safe" ? (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[#DCFCE7] border border-[#86EFAC] text-[#15803D] text-[10px] font-mono-tabular font-semibold">
               <CheckCircle2 className="w-3 h-3" />
               <span>Leakage-Safe DAG</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[#FDECE9] border border-[#F2B5A7] text-[#D63D22] text-[10px] font-mono-tabular font-semibold">
-              <AlertTriangle className="w-3 h-3" />
-              <span>{pipeline.validation_errors[0]?.code ?? "Invalid DAG"}</span>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[#FBFAF6] border border-[#C8C3B4] text-[#5C5952] text-[10px] font-mono-tabular font-semibold">
+              <CheckCircle2 className="w-3 h-3" />
+              <span>Stateless Pipeline</span>
             </span>
           )}
         </div>
@@ -243,6 +278,36 @@ export function PipelineCanvas() {
           </button>
         </div>
       </div>
+
+      {pipeline.validation_errors.length > 0 && (
+        <div
+          className={`px-3.5 py-1.5 border-b text-[11px] flex items-center justify-between gap-2 shrink-0 ${
+            !pipeline.is_valid
+              ? "bg-[#FDECE9] border-[#F2B5A7] text-[#991B1B]"
+              : "bg-[#FEF3C7] border-[#FCD34D] text-[#92400E]"
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{pipeline.validation_errors[0].message}</span>
+          </div>
+          {pipeline.validation_errors[0].suggested_fix && (
+            <button
+              type="button"
+              disabled={isExecutingPipeline}
+              onClick={() => void applySuggestedFix(pipeline.validation_errors[0])}
+              className="shrink-0 inline-flex items-center gap-1 rounded-[4px] bg-[#22211E] hover:bg-[#3A3832] text-[#FBFAF6] px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer"
+            >
+              <Wrench className="w-3 h-3" />
+              <span>
+                {pipeline.validation_errors[0].suggested_fix === "insert_split_before"
+                  ? "Auto-Fix: Insert Split"
+                  : "Auto-Fix: Swap Steps"}
+              </span>
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="flex-1 min-h-0">
         <ReactFlow

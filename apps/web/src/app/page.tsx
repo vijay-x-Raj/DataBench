@@ -4,6 +4,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { TopNavBar } from "@/components/shell/TopNavBar";
 import { LeftSidebar } from "@/components/shell/LeftSidebar";
 import { RightInspector } from "@/components/shell/RightInspector";
+import { CommandPalette } from "@/components/shell/CommandPalette";
+import { StudioErrorBoundary } from "@/components/shell/StudioErrorBoundary";
 import { ColumnProfileCards } from "@/components/profiler/ColumnProfileCards";
 import { VirtualArrowGrid } from "@/components/profiler/VirtualArrowGrid";
 import { EmptyDropZone } from "@/components/profiler/EmptyDropZone";
@@ -24,11 +26,14 @@ export default function WorkbenchPage() {
     errorMessage,
     loadInitialDatasets,
     clearError,
+    undoPipeline,
+    redoPipeline,
   } = useWorkbenchStore();
 
   const [splitPct, setSplitPct] = useState(34);
   const [showLeft, setShowLeft] = useState(true);
   const [showRight, setShowRight] = useState(true);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const centreRef = useRef<HTMLDivElement | null>(null);
   const draggingSplitRef = useRef(false);
 
@@ -52,6 +57,42 @@ export default function WorkbenchPage() {
     void loadInitialDatasets();
   }, [loadInitialDatasets]);
 
+  // Global keyboard shortcuts: Ctrl/Cmd+K (Command Palette), Ctrl/Cmd+Z (Undo), Ctrl/Cmd+Shift+Z or Ctrl+Y (Redo)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName ?? "";
+      const isEditable =
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        Boolean(target?.isContentEditable);
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+        return;
+      }
+      if (isEditable) return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          void redoPipeline();
+        } else {
+          void undoPipeline();
+        }
+        return;
+      }
+      if (e.ctrlKey && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        void redoPipeline();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [undoPipeline, redoPipeline]);
+
   useEffect(() => {
     const onMouseMove = (e: MouseEvent) => {
       if (!draggingSplitRef.current || !centreRef.current) return;
@@ -71,15 +112,45 @@ export default function WorkbenchPage() {
   }, []);
 
   const renderCenterStage = () => {
-    if (activeMode === "visualise") return <ChartStudio />;
-    if (activeMode === "transform") return <TransformStudio />;
-    if (activeMode === "stats") return <StatsLab />;
-    if (activeMode === "pipeline") return <PipelineCanvas />;
-    if (activeMode === "export") return <ExportStudio />;
+    if (activeMode === "visualise") {
+      return (
+        <StudioErrorBoundary key="visualise" studioName="Visualise Studio">
+          <ChartStudio />
+        </StudioErrorBoundary>
+      );
+    }
+    if (activeMode === "transform") {
+      return (
+        <StudioErrorBoundary key="transform" studioName="Transform Studio">
+          <TransformStudio />
+        </StudioErrorBoundary>
+      );
+    }
+    if (activeMode === "stats") {
+      return (
+        <StudioErrorBoundary key="stats" studioName="Stats Lab">
+          <StatsLab />
+        </StudioErrorBoundary>
+      );
+    }
+    if (activeMode === "pipeline") {
+      return (
+        <StudioErrorBoundary key="pipeline" studioName="Pipeline DAG">
+          <PipelineCanvas />
+        </StudioErrorBoundary>
+      );
+    }
+    if (activeMode === "export") {
+      return (
+        <StudioErrorBoundary key="export" studioName="Export Studio">
+          <ExportStudio />
+        </StudioErrorBoundary>
+      );
+    }
 
     if (!healthReport) return <EmptyDropZone />;
     return (
-      <>
+      <StudioErrorBoundary key="overview" studioName="Overview Grid">
         <div
           style={{ height: `${splitPct}%` }}
           className="min-h-[214px] overflow-hidden"
@@ -96,7 +167,7 @@ export default function WorkbenchPage() {
           className="h-[5px] shrink-0 bg-[#EBE8DE] hover:bg-[#D63D22] border-y border-[#C8C3B4] cursor-row-resize transition-colors"
         />
         <VirtualArrowGrid />
-      </>
+      </StudioErrorBoundary>
     );
   };
 
@@ -107,7 +178,9 @@ export default function WorkbenchPage() {
         showRight={showRight}
         onToggleLeft={() => setShowLeft((v) => !v)}
         onToggleRight={() => setShowRight((v) => !v)}
+        onOpenCommandPalette={() => setPaletteOpen(true)}
       />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
 
       {healthReport && (isUploading || errorMessage) && (
         <div className="px-3.5 py-1.5 border-b border-[#C8C3B4] bg-[#FBFAF6] flex items-center justify-between text-[11px]">
@@ -154,20 +227,20 @@ export default function WorkbenchPage() {
         )}
 
         {showLeft && (
-          <div className="absolute inset-y-0 left-0 z-30 lg:static lg:z-auto flex shadow-lg lg:shadow-none">
+          <div className="absolute inset-y-0 left-0 z-30 lg:static lg:z-20 flex shadow-lg lg:shadow-none shrink-0">
             <LeftSidebar />
           </div>
         )}
 
         <main
           ref={centreRef}
-          className="@container flex-1 flex flex-col min-w-0 min-h-0 bg-[#F5F3EC]"
+          className="@container flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative z-0 bg-[#F5F3EC]"
         >
           {renderCenterStage()}
         </main>
 
         {showRight && (
-          <div className="absolute inset-y-0 right-0 z-30 lg:static lg:z-auto flex shadow-lg lg:shadow-none">
+          <div className="absolute inset-y-0 right-0 z-30 lg:static lg:z-20 flex shadow-lg lg:shadow-none shrink-0">
             <RightInspector />
           </div>
         )}

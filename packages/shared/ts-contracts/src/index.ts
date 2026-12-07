@@ -15,6 +15,14 @@ export type LogicalType =
   | "text"
   | "geo";
 
+export type SemanticRole = "feature" | "target" | "id" | "ignore";
+
+export type LeakageStatus =
+  | "safe"
+  | "warning_pre_split"
+  | "error_leakage"
+  | "stateless";
+
 export type AlertSeverity = "info" | "warning" | "critical";
 
 export interface HealthAlert {
@@ -48,9 +56,57 @@ export interface HistogramData {
   labels?: string[];
 }
 
+export interface SuspectedSentinel {
+  token: string;
+  count: number;
+  pct: number;
+}
+
+export type SentinelCastTarget = "none" | "float64" | "int64" | "datetime" | "date";
+
+export interface NormalizeSentinelsParams {
+  columns?: string[];
+  column?: string;
+  tokens: string[];
+  case_insensitive?: boolean;
+  trim_whitespace?: boolean;
+  add_indicators?: boolean;
+  cast_to?: SentinelCastTarget;
+}
+
+export interface SentinelPreviewRequest {
+  pipeline_id?: string | null;
+  node_key?: string | null;
+  branch?: SplitBranch;
+  mode?: "sample_50k" | "full" | "full_async";
+  columns: string[];
+  tokens: string[];
+  case_insensitive?: boolean;
+  trim_whitespace?: boolean;
+}
+
+export interface SentinelPreviewTokenMatch {
+  count: number;
+  pct: number;
+}
+
+export interface SentinelPreviewColumnResult {
+  matched_rows: number;
+  matched_pct: number;
+  per_token: Record<string, SentinelPreviewTokenMatch>;
+}
+
+export interface SentinelPreviewResponse {
+  total_rows: number;
+  query_ms: number;
+  columns: Record<string, SentinelPreviewColumnResult>;
+}
+
 export interface ColumnProfile {
   name: string;
   logical_type: LogicalType;
+  semantic_role?: SemanticRole;
+  type_override?: string | null;
   physical_type: string;
   inferred_format: string | null;
   null_count: number;
@@ -59,6 +115,8 @@ export interface ColumnProfile {
   unique_pct: number;
   min_display: string | null;
   max_display: string | null;
+  suspected_sentinels?: SuspectedSentinel[];
+  polluted_target_type?: "numeric" | "datetime" | null;
   moments: ColumnMoments;
   quantiles: ColumnQuantiles;
   histogram: HistogramData;
@@ -138,6 +196,7 @@ export interface ValidationIssue {
   node_key: string | null;
   severity: "error" | "warning";
   message: string;
+  suggested_fix?: string | null;
 }
 
 export interface NodeCacheStatus {
@@ -157,6 +216,7 @@ export interface PipelineGraph {
   revision: number;
   nodes: PipelineNode[];
   is_valid: boolean;
+  leakage_status?: LeakageStatus;
   validation_errors: ValidationIssue[];
   nodes_status: NodeCacheStatus[];
   updated_at: string;
@@ -165,6 +225,8 @@ export interface PipelineGraph {
 export interface PipelineExecutionResult {
   pipeline_id: string;
   compute_mode: ComputeMode;
+  leakage_status?: LeakageStatus;
+  validation_issues?: ValidationIssue[];
   total_ms: number;
   nodes_status: NodeCacheStatus[];
   active_node_key: string;
@@ -186,9 +248,23 @@ export type VizChartType =
   | "timeseries"
   | "qq";
 
+export interface TableCellPatch {
+  row_index: number;
+  column: string;
+  value: string | number | boolean | null;
+}
+
+export type GlobalFilterOp = "eq" | "in" | "gt" | "lt" | "between";
+
+export interface GlobalFilter {
+  column: string;
+  op: GlobalFilterOp;
+  value: unknown;
+}
+
 export interface VizFilter {
   column: string;
-  op: "in" | "range" | "eq";
+  op: "in" | "range" | "eq" | "gt" | "lt" | "between";
   value: unknown;
 }
 

@@ -31,7 +31,11 @@ export function ChartStudio() {
     activeNodeKey,
     activeBranch,
     computeMode,
+    selectedColumns,
+    activeFilters,
     setLastQueryMs,
+    setGlobalFilter,
+    removeGlobalFilter,
   } = useWorkbenchStore();
 
   const columns = healthReport?.columns ?? [];
@@ -46,16 +50,24 @@ export function ChartStudio() {
       ),
     [columns]
   );
+  // Exclude ID and high-cardinality columns (>90% unique) from default color / cross-filter cubes
+  const cleanCatCols = useMemo(
+    () =>
+      catCols.filter(
+        (c) => c.semantic_role !== "id" && (c.unique_pct ?? 0) <= 0.90
+      ),
+    [catCols]
+  );
   const dtCols = useMemo(
     () => columns.filter((c) => c.logical_type === "datetime"),
     [columns]
   );
 
-  const [chartType, setChartType] = useState<VizChartType>("scatter");
+  const [chartType, setChartType] = useState<VizChartType>("bar");
   const [xCol, setXCol] = useState("");
   const [yCol, setYCol] = useState("");
   const [colorCol, setColorCol] = useState<string>("");
-  const [barAgg, setBarAgg] = useState<"count" | "avg" | "sum" | "median">("avg");
+  const [barAgg, setBarAgg] = useState<"count" | "avg" | "sum" | "median">("count");
   const [corrMethod, setCorrMethod] = useState<"pearson" | "spearman">("pearson");
   const [selectedMultiCols, setSelectedMultiCols] = useState<string[]>([]);
   const [bins, setBins] = useState(24);
@@ -63,37 +75,68 @@ export function ChartStudio() {
   const [err, setErr] = useState<string | null>(null);
   const [result, setResult] = useState<VizAggregateResponse | null>(null);
 
-  // Mosaic Cross-Filter Brush State
-  const [brushCol, setBrushCol] = useState("");
-  const [brushVal, setBrushVal] = useState<string | null>(null);
-  const [cubeViews, setCubeViews] = useState<
-    Record<string, { key: string; count: number }[]>
-  >({});
-  const [cubeMs, setCubeMs] = useState<number | null>(null);
-
-  // Initialize sensible defaults whenever dataset columns change
+  // Sync active dataset defaults & selectedColumns context
   useEffect(() => {
     if (columns.length === 0) return;
-    setXCol((prev) =>
-      prev && columns.some((c) => c.name === prev)
-        ? prev
-        : numericCols[0]?.name ?? columns[0].name
+
+    // Default chartType to bar (count) whenever < 2 numeric columns
+    if (numericCols.length < 2) {
+      setChartType((prev) =>
+        prev === "scatter" || prev === "heatmap_corr" || prev === "pairplot" || prev === "parallel_coords"
+          ? "bar"
+          : prev
+      );
+      setBarAgg((prev) => (numericCols.length === 0 ? "count" : prev));
+    } else if (selectedColumns.length === 0) {
+      setChartType((prev) => prev);
+    }
+
+    const selNumeric = selectedColumns.filter((s) =>
+      numericCols.some((c) => c.name === s)
     );
-    setYCol((prev) =>
-      prev && columns.some((c) => c.name === prev)
-        ? prev
-        : numericCols[1]?.name ?? numericCols[0]?.name ?? columns[0].name
+    const selCat = selectedColumns.filter((s) =>
+      catCols.some((c) => c.name === s)
     );
+
+    if (selNumeric.length >= 2) {
+      setChartType("scatter");
+      setXCol(selNumeric[0]);
+      setYCol(selNumeric[1]);
+      setSelectedMultiCols(selNumeric.slice(0, 6));
+    } else if (selNumeric.length === 1 && numericCols.length >= 1) {
+      setXCol(selNumeric[0]);
+      setYCol(numericCols.find((c) => c.name !== selNumeric[0])?.name ?? "");
+    } else if (selCat.length === 1) {
+      setChartType("bar");
+      setBarAgg(numericCols.length > 0 ? "avg" : "count");
+      setXCol(selCat[0]);
+      setYCol(numericCols[0]?.name ?? "");
+    } else {
+      setXCol((prev) =>
+        prev && columns.some((c) => c.name === prev)
+          ? prev
+          : numericCols.length >= 2
+            ? numericCols[0].name
+            : (cleanCatCols[0]?.name ?? catCols[0]?.name ?? columns[0].name)
+      );
+      setYCol((prev) =>
+        prev && numericCols.some((c) => c.name === prev)
+          ? prev
+          : numericCols[1]?.name ?? numericCols[0]?.name ?? ""
+      );
+    }
+
     setColorCol((prev) =>
-      prev && columns.some((c) => c.name === prev) ? prev : catCols[0]?.name ?? ""
+      prev && cleanCatCols.some((c) => c.name === prev)
+        ? prev
+        : (cleanCatCols[0]?.name ?? "")
     );
     setSelectedMultiCols((prev) => {
       const valid = prev.filter((p) => numericCols.some((c) => c.name === p));
       if (valid.length >= 2) return valid;
       return numericCols.slice(0, 4).map((c) => c.name);
     });
-    if (!brushCol && catCols.length > 0) setBrushCol(catCols[0].name);
-  }, [columns, numericCols, catCols, brushCol]);
+  }, [columns, numericCols, catCols, cleanCatCols, selectedColumns]);
 
   // Adjust X/Y defaults gracefully when switching between categorical/datetime/numeric chart types
   const handleChartTypeChange = (next: VizChartType) => {
@@ -131,14 +174,57 @@ export function ChartStudio() {
     });
   };
 
-  const runChart = useCallback(async () => {
+  const [cubeViews, setCubeViews] = useState<
+    Record<string, { key: string; count: number }[]>
+  >({});
+  const [cubeMs, setCubeMs] = useState<number | null>(null);
+
+  const missingTypeReason = useMemo(() => {
+    if (columns.length === 0) return null;
+    if (chartType === "scatter" && numericCols.length < 2) {
+      return "Scatter plots require at least 2 numeric columns. Cast numeric text columns in Transform or Right Inspector, or choose Grouped Bar (count).";
+    }
+    if ((chartType === "histogram" || chartType === "qq" || chartType === "boxplot") && numericCols.length === 0) {
+      return "This chart requires at least 1 numeric column. Choose Grouped Bar (count) or Categorical Contingency instead.";
+    }
+    if (chartType === "timeseries" && (dtCols.length === 0 || numericCols.length === 0)) {
+      return "Time-series plots require both a datetime column and a numeric column.";
+    }
+    if (chartType === "parallel_coords" && numericCols.length < 3) {
+      return "Parallel Coordinates requires at least 3 numeric columns.";
+    }
+    if ((chartType === "heatmap_corr" || chartType === "pairplot") && numericCols.length < 2) {
+      return "Matrix plots require at least 2 numeric columns.";
+    }
+    return null;
+  }, [columns.length, chartType, numericCols.length, dtCols.length]);
+
+  const runChart = useCallback(async (signal?: AbortSignal) => {
     if (!activeDatasetId || !healthReport) return;
+    if (missingTypeReason) {
+      setResult(null);
+      setErr(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setErr(null);
 
-    const effX = xCol || numericCols[0]?.name || columns[0]?.name || "";
-    const effY = yCol || numericCols[1]?.name || numericCols[0]?.name || "";
-    const effColor = colorCol || null;
+    const effX =
+      chartType === "bar" || chartType === "boxplot" || chartType === "contingency"
+        ? (xCol || cleanCatCols[0]?.name || catCols[0]?.name || numericCols[0]?.name || "")
+        : chartType === "timeseries"
+          ? (xCol && dtCols.some((d) => d.name === xCol) ? xCol : dtCols[0]?.name || "")
+          : (xCol && numericCols.some((n) => n.name === xCol) ? xCol : numericCols[0]?.name || "");
+
+    const effY =
+      chartType === "contingency"
+        ? (yCol || cleanCatCols[1]?.name || catCols[1]?.name || catCols[0]?.name || "")
+        : (yCol && numericCols.some((n) => n.name === yCol)
+            ? yCol
+            : numericCols[1]?.name ?? numericCols[0]?.name ?? "");
+
+    const effColor = colorCol && cleanCatCols.some((c) => c.name === colorCol) ? colorCol : null;
 
     let encodings: Record<string, unknown> = {};
     if (chartType === "heatmap_corr") {
@@ -158,7 +244,7 @@ export function ChartStudio() {
     } else if (chartType === "bar") {
       encodings = {
         x: { column: effX },
-        y: { column: effY, agg: barAgg },
+        y: { column: barAgg !== "count" && effY ? effY : undefined, agg: effY ? barAgg : "count" },
         color: effColor && effColor !== effX ? { column: effColor } : {},
       };
     } else if (chartType === "scatter") {
@@ -173,33 +259,34 @@ export function ChartStudio() {
       encodings = { x: { column: effX, bins } };
     }
 
-    const filters =
-      brushCol && brushVal
-        ? [{ column: brushCol, op: "eq" as const, value: brushVal }]
-        : [];
-
     try {
-      const res = await fetchVizAggregate({
-        dataset_id: activeDatasetId,
-        pipeline_id: pipeline?.pipeline_id ?? null,
-        node_key:
-          activeNodeKey && activeNodeKey !== "src_dataset" ? activeNodeKey : null,
-        branch: activeBranch,
-        mode: computeMode,
-        chart_type: chartType,
-        encodings,
-        filters,
-      });
+      const res = await fetchVizAggregate(
+        {
+          dataset_id: activeDatasetId,
+          pipeline_id: pipeline?.pipeline_id ?? null,
+          node_key:
+            activeNodeKey && activeNodeKey !== "src_dataset" ? activeNodeKey : null,
+          branch: activeBranch,
+          mode: computeMode,
+          chart_type: chartType,
+          encodings,
+          filters: activeFilters,
+        },
+        signal
+      );
+      if (signal?.aborted) return;
       setResult(res);
       setLastQueryMs(res.query_ms);
     } catch (e) {
+      if (e instanceof Error && e.name === "AbortError") return;
       setErr(e instanceof Error ? e.message : "Failed to render chart.");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [
     activeDatasetId,
     healthReport,
+    missingTypeReason,
     chartType,
     xCol,
     yCol,
@@ -208,35 +295,49 @@ export function ChartStudio() {
     corrMethod,
     selectedMultiCols,
     bins,
-    brushCol,
-    brushVal,
+    activeFilters,
     pipeline?.pipeline_id,
     activeNodeKey,
     activeBranch,
     computeMode,
     numericCols,
-    columns,
+    catCols,
+    cleanCatCols,
+    dtCols,
     setLastQueryMs,
   ]);
 
-  const runCube = useCallback(async () => {
-    if (!activeDatasetId || catCols.length === 0) return;
-    const views = catCols.slice(0, 2).map((c) => ({
+  const activeEqBrush = useMemo(
+    () => activeFilters.find((f) => f.op === "eq") ?? null,
+    [activeFilters]
+  );
+
+  const runCube = useCallback(async (signal?: AbortSignal) => {
+    if (!activeDatasetId || cleanCatCols.length === 0) {
+      setCubeViews({});
+      return;
+    }
+    const views = cleanCatCols.slice(0, 2).map((c) => ({
       view_id: c.name,
       group_by: [c.name],
     }));
     try {
-      const res = await fetchMosaicCube({
-        dataset_id: activeDatasetId,
-        pipeline_id: pipeline?.pipeline_id ?? null,
-        node_key:
-          activeNodeKey && activeNodeKey !== "src_dataset" ? activeNodeKey : null,
-        branch: activeBranch,
-        mode: computeMode,
-        active_brush:
-          brushCol && brushVal ? { column: brushCol, values: [brushVal] } : null,
-        views,
-      });
+      const res = await fetchMosaicCube(
+        {
+          dataset_id: activeDatasetId,
+          pipeline_id: pipeline?.pipeline_id ?? null,
+          node_key:
+            activeNodeKey && activeNodeKey !== "src_dataset" ? activeNodeKey : null,
+          branch: activeBranch,
+          mode: computeMode,
+          active_brush: activeEqBrush
+            ? { column: activeEqBrush.column, values: [String(activeEqBrush.value)] }
+            : null,
+          views,
+        },
+        signal
+      );
+      if (signal?.aborted) return;
       setCubeViews(res.views);
       setCubeMs(res.query_ms);
     } catch {
@@ -244,21 +345,30 @@ export function ChartStudio() {
     }
   }, [
     activeDatasetId,
-    catCols,
+    cleanCatCols,
     pipeline?.pipeline_id,
     activeNodeKey,
     activeBranch,
     computeMode,
-    brushCol,
-    brushVal,
+    activeEqBrush,
   ]);
 
   useEffect(() => {
-    void runChart();
-  }, [runChart]);
+    const ac = new AbortController();
+    const delayMs = chartType === "histogram" ? 100 : 0;
+    const timer = window.setTimeout(() => {
+      void runChart(ac.signal);
+    }, delayMs);
+    return () => {
+      window.clearTimeout(timer);
+      ac.abort();
+    };
+  }, [runChart, chartType]);
 
   useEffect(() => {
-    void runCube();
+    const ac = new AbortController();
+    void runCube(ac.signal);
+    return () => ac.abort();
   }, [runCube]);
 
   if (!healthReport) {
@@ -423,15 +533,15 @@ export function ChartStudio() {
               </label>
             )}
 
-            {brushVal && (
+            {activeEqBrush && (
               <button
                 type="button"
-                onClick={() => setBrushVal(null)}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-[4px] bg-[#FDECE9] border border-[#F2B5A7] text-[#D63D22] font-mono-tabular cursor-pointer"
+                onClick={() => removeGlobalFilter(activeEqBrush.column, activeEqBrush.op)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-[4px] bg-[#FDECE9] border border-[#F2B5A7] text-[#991B1B] font-mono-tabular cursor-pointer"
               >
                 <FilterX className="w-3 h-3" />
                 <span>
-                  {brushCol} = {brushVal}
+                  {activeEqBrush.column} = {String(activeEqBrush.value)}
                 </span>
               </button>
             )}
@@ -497,7 +607,16 @@ export function ChartStudio() {
         )}
 
         <div className="rounded-[5px] border border-[#C8C3B4] bg-[#FBFAF6] p-4 min-h-[340px]">
-          {!result ? (
+          {missingTypeReason ? (
+            <div className="h-[280px] flex flex-col items-center justify-center gap-2 text-center px-6">
+              <div className="text-[12.5px] font-semibold text-[#22211E]">
+                Incompatible Column Types for {chartType}
+              </div>
+              <p className="text-[12px] text-[#5C5952] max-w-[440px]">
+                {missingTypeReason}
+              </p>
+            </div>
+          ) : !result ? (
             <div className="h-[280px] flex items-center justify-center text-[12px] text-[#5C5952]">
               Running DuckDB aggregation...
             </div>
@@ -637,16 +756,22 @@ export function ChartStudio() {
                       {colName}
                     </div>
                     {items.slice(0, 6).map((item) => {
-                      const active = brushCol === colName && brushVal === item.key;
+                      const active =
+                        activeEqBrush?.column === colName &&
+                        String(activeEqBrush.value) === item.key;
                       return (
                         <button
                           key={item.key}
                           type="button"
                           onClick={() => {
-                            if (active) setBrushVal(null);
-                            else {
-                              setBrushCol(colName);
-                              setBrushVal(item.key);
+                            if (active) {
+                              removeGlobalFilter(colName, "eq");
+                            } else {
+                              setGlobalFilter({
+                                column: colName,
+                                op: "eq",
+                                value: item.key,
+                              });
                             }
                           }}
                           className={`w-full text-left text-[10.5px] font-mono-tabular p-1 rounded-[3px] cursor-pointer transition-colors ${

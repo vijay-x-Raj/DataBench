@@ -8,15 +8,24 @@ from pathlib import Path
 from typing import Any, Literal
 
 import anyio
-import duckdb
+import polars as pl
 from fastapi import APIRouter, File, Form, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel
 
-from engine_core.dag.executor import inspect_pipeline_cache
+from engine_core.dag.executor import inspect_pipeline_cache, resolve_pipeline_lazyframe
+from engine_core.dag.operators import collect_lazy
 from engine_core.ingestion.csv_to_parquet import convert_csv_to_parquet, generate_demo_csv
-from engine_core.profiling.sketches import apply_schema_overrides, compute_streaming_profile
-from engine_core.storage.local_store import LocalDatasetStore
-from workbench_api.services.arrow_stream import query_parquet_window, serialize_arrow_ipc_stream
+from engine_core.profiling.sketches import (
+    apply_schema_overrides,
+    compute_streaming_profile,
+    preview_sentinel_matches,
+)
+from engine_core.storage.local_store import LocalDatasetStore, read_parquet_row_count
+from workbench_api.services.arrow_stream import (
+    query_lazyframe_window,
+    query_parquet_window,
+    serialize_arrow_ipc_stream,
+)
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
 store = LocalDatasetStore()
@@ -166,6 +175,65 @@ class SchemaOverrideRequest(BaseModel):
     overrides: list[ColumnSchemaOverride]
 
 
+class SentinelPreviewRequest(BaseModel):
+    pipeline_id: str | None = None
+    node_key: str | None = None
+    branch: Literal["out", "train", "val", "test"] = "out"
+    mode: Literal["sample_50k", "full", "full_async"] = "sample_50k"
+    columns: list[str]
+    tokens: list[str]
+    case_insensitive: bool = True
+    trim_whitespace: bool = True
+
+
+@router.post("/{dataset_id}/sentinel-preview")
+async def sentinel_preview(
+    dataset_id: str,
+    body: SentinelPreviewRequest,
+) -> dict[str, Any]:
+    """Compute live match counts per column & token over the active lazy/Arrow frame."""
+    report = await anyio.to_thread.run_sync(store.load_health_report, dataset_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail=f"Dataset '{dataset_id}' not found.")
+
+    exec_mode: Literal["sample_50k", "full_async"] = (
+        "sample_50k" if body.mode == "sample_50k" else "full_async"
+    )
+    source: Path | pl.LazyFrame = (
+        store.sample_parquet_path(dataset_id)
+        if exec_mode == "sample_50k"
+        else store.full_parquet_path(dataset_id)
+    )
+
+    if body.pipeline_id and body.node_key and body.node_key != "src_dataset":
+        resolved_src, _, _ = await anyio.to_thread.run_sync(
+            lambda: resolve_pipeline_lazyframe(
+                store=store,
+                dataset_id=dataset_id,
+                pipeline_id=body.pipeline_id,
+                node_key=body.node_key,
+                branch=body.branch,
+                mode=exec_mode,
+            )
+        )
+        source = resolved_src
+
+    if isinstance(source, Path) and not source.exists():
+        raise HTTPException(status_code=404, detail="Parquet artifact missing on disk.")
+
+    def _run_preview() -> dict[str, Any]:
+        duck_src = collect_lazy(source).to_arrow() if isinstance(source, pl.LazyFrame) else source
+        return preview_sentinel_matches(
+            duck_src,
+            columns=body.columns,
+            tokens=body.tokens,
+            case_insensitive=body.case_insensitive,
+            trim_whitespace=body.trim_whitespace,
+        )
+
+    return await anyio.to_thread.run_sync(_run_preview)
+
+
 @router.get("/{dataset_id}/health")
 async def get_dataset_health(dataset_id: str) -> dict[str, Any]:
     report = await anyio.to_thread.run_sync(store.load_health_report, dataset_id)
@@ -211,6 +279,7 @@ async def get_dataset_rows(
     branch: Literal["out", "train", "val", "test"] = Query(default="out"),
     sort_by: str | None = Query(default=None),
     sort_dir: Literal["asc", "desc"] = Query(default="asc"),
+    filters: str | None = Query(default=None),
     format: Literal["arrow", "json"] = Query(default="arrow"),
 ) -> Response:
     report = await anyio.to_thread.run_sync(store.load_health_report, dataset_id)
@@ -229,8 +298,9 @@ async def get_dataset_rows(
     )
     allowed_columns = [c["name"] for c in report["columns"]]
     cache_key_header = str(report["content_sha256"])[:16]
+    resolved_src: Path | pl.LazyFrame = parquet_path
 
-    if pipeline_id and node_id:
+    if pipeline_id and node_id and node_id != "src_dataset":
         graph = await anyio.to_thread.run_sync(store.load_pipeline, pipeline_id)
         if graph is not None:
             _, _, statuses, _ = await anyio.to_thread.run_sync(
@@ -242,42 +312,73 @@ async def get_dataset_rows(
                 )
             )
             match = next((s for s in statuses if s["node_key"] == node_id), None)
-            if match and match["cache_hit"]:
-                avail = match["branch_outputs"]
-                chosen = branch if branch in avail else avail[0]
-                cp_pq = store.checkpoint_parquet_path(match["cache_key"], chosen)
-                if cp_pq.exists():
-                    parquet_path = cp_pq
-                    total_rows = int((match.get("row_counts") or {}).get(chosen, total_rows))
-                    cache_key_header = str(match["cache_key"])[:16]
+            if match:
+                cache_key_header = str(match["cache_key"])[:16]
 
-                    def _describe_cols() -> list[str]:
-                        con = duckdb.connect(database=":memory:")
-                        try:
-                            return [str(r[0]) for r in con.execute("DESCRIBE SELECT * FROM read_parquet(?)", [str(cp_pq)]).fetchall()]
-                        finally:
-                            con.close()
+            def _resolve_plan() -> tuple[Path | pl.LazyFrame, list[str], int | None]:
+                return resolve_pipeline_lazyframe(
+                    store=store,
+                    dataset_id=dataset_id,
+                    pipeline_id=pipeline_id,
+                    node_key=node_id,
+                    branch=branch,
+                    mode=mode,
+                )
 
-                    allowed_columns = await anyio.to_thread.run_sync(_describe_cols)
+            resolved_src, allowed_columns, cached_cnt = await anyio.to_thread.run_sync(_resolve_plan)
+            if cached_cnt is not None:
+                total_rows = cached_cnt
+            elif isinstance(resolved_src, pl.LazyFrame):
+                total_rows = await anyio.to_thread.run_sync(
+                    lambda: int(collect_lazy(resolved_src.select(pl.len()))["len"][0])
+                )
+            else:
+                total_rows = await anyio.to_thread.run_sync(read_parquet_row_count, resolved_src)
 
-    if not parquet_path.exists():
+    if isinstance(resolved_src, Path) and not resolved_src.exists():
         raise HTTPException(status_code=404, detail="Parquet artifact missing on disk.")
 
     requested_cols = (
         [c.strip() for c in columns.split(",") if c.strip()] if columns else None
     )
+    parsed_filters: list[dict[str, Any]] = []
+    if filters:
+        try:
+            raw_f = json.loads(filters)
+            if isinstance(raw_f, list):
+                parsed_filters = raw_f
+        except Exception:
+            parsed_filters = []
 
-    arrow_table, query_ms = await anyio.to_thread.run_sync(
-        lambda: query_parquet_window(
-            parquet_path=parquet_path,
-            allowed_columns=allowed_columns,
-            offset=offset,
-            limit=limit,
-            columns=requested_cols,
-            sort_by=sort_by,
-            sort_dir=sort_dir,
+    if isinstance(resolved_src, pl.LazyFrame):
+        arrow_table, query_ms, filtered_total = await anyio.to_thread.run_sync(
+            lambda: query_lazyframe_window(
+                lf=resolved_src,
+                allowed_columns=allowed_columns,
+                offset=offset,
+                limit=limit,
+                columns=requested_cols,
+                sort_by=sort_by,
+                sort_dir=sort_dir,
+                filters=parsed_filters,
+            )
         )
-    )
+    else:
+        arrow_table, query_ms, filtered_total = await anyio.to_thread.run_sync(
+            lambda: query_parquet_window(
+                parquet_path=resolved_src,
+                allowed_columns=allowed_columns,
+                offset=offset,
+                limit=limit,
+                columns=requested_cols,
+                sort_by=sort_by,
+                sort_dir=sort_dir,
+                filters=parsed_filters,
+            )
+        )
+
+    if filtered_total is not None:
+        total_rows = filtered_total
 
     headers = {
         "X-Total-Rows": str(total_rows),

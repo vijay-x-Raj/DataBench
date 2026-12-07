@@ -5,6 +5,46 @@ import os
 from pathlib import Path
 from typing import Any
 
+import duckdb
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+
+def read_parquet_row_count(parquet_path: Path) -> int:
+    """Read exact row count directly from the Parquet footer in sub-millisecond time."""
+    return int(pq.read_metadata(parquet_path).num_rows)
+
+
+def read_parquet_columns(parquet_path: Path) -> list[str]:
+    """Read column names directly from the Parquet footer without spawning DuckDB."""
+    return list(pq.read_schema(parquet_path).names)
+
+
+def prepare_duckdb_source(
+    con: duckdb.DuckDBPyConnection,
+    source: Path | pa.Table,
+    alias: str = "__wb_arrow_src",
+) -> tuple[str, list[Any]]:
+    """Return SQL FROM expression & bind params using Parquet scan or zero-copy Arrow registration."""
+    if isinstance(source, Path):
+        return "read_parquet(?)", [str(source)]
+    con.register(alias, source)
+    return alias, []
+
+
+def read_source_row_count(source: Path | pa.Table) -> int:
+    """Return exact row count for a Parquet Path or in-memory PyArrow Table."""
+    if isinstance(source, Path):
+        return read_parquet_row_count(source)
+    return int(source.num_rows)
+
+
+def read_source_columns(source: Path | pa.Table) -> list[str]:
+    """Return column names for a Parquet Path or in-memory PyArrow Table."""
+    if isinstance(source, Path):
+        return read_parquet_columns(source)
+    return list(source.schema.names)
+
 
 class LocalDatasetStore:
     """Local filesystem store mirroring the tenant-scoped S3 dataset & checkpoint layout."""

@@ -16,8 +16,9 @@ from engine_core.dag.codegen import (
     export_polars_script,
     export_sklearn_pipeline,
 )
+from engine_core.dag.executor import resolve_pipeline_lazyframe
+from engine_core.dag.operators import collect_lazy
 from engine_core.storage.local_store import LocalDatasetStore
-from workbench_api.routers.viz import _resolve_target_parquet
 
 router = APIRouter(prefix="/export", tags=["export"])
 store = LocalDatasetStore()
@@ -82,7 +83,8 @@ async def export_data(body: ExportDataRequest) -> FileResponse:
         report = store.load_health_report(body.dataset_id)
         if report is None:
             raise HTTPException(status_code=404, detail="Dataset not found.")
-        pq, _ = _resolve_target_parquet(
+        src, _cols, _cnt = resolve_pipeline_lazyframe(
+            store=store,
             dataset_id=body.dataset_id,
             pipeline_id=body.pipeline_id,
             node_key=body.node_key,
@@ -90,15 +92,18 @@ async def export_data(body: ExportDataRequest) -> FileResponse:
             mode=body.mode,
         )
         stem = Path(report["name"]).stem
-        if body.format == "parquet":
-            return pq, f"{stem}_{body.branch}.parquet", "application/vnd.apache.parquet"
+        if body.format == "parquet" and isinstance(src, Path):
+            return src, f"{stem}_{body.branch}.parquet", "application/vnd.apache.parquet"
 
         out_path = store.exports_dir / f"{body.dataset_id}_{body.branch}.{body.format}"
-        lf = pl.scan_parquet(pq)
+        lf = pl.scan_parquet(src) if isinstance(src, Path) else src
+        if body.format == "parquet":
+            lf.sink_parquet(out_path, compression="zstd")
+            return out_path, f"{stem}_{body.branch}.parquet", "application/vnd.apache.parquet"
         if body.format == "csv":
             lf.sink_csv(out_path)
             return out_path, f"{stem}_{body.branch}.csv", "text/csv"
-        df = lf.collect()
+        df = collect_lazy(lf)
         df.write_ipc(out_path)
         return out_path, f"{stem}_{body.branch}.feather", "application/vnd.apache.arrow.file"
 

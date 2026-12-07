@@ -7,6 +7,7 @@ from typing import Any
 
 import duckdb
 import numpy as np
+import pyarrow as pa
 from scipy import stats as sp_stats
 from sklearn.decomposition import PCA
 from sklearn.feature_selection import mutual_info_classif, mutual_info_regression
@@ -14,6 +15,7 @@ from sklearn.preprocessing import StandardScaler
 from statsmodels.stats.outliers_influence import variance_inflation_factor
 
 from engine_core.profiling.sketches import quote_ident
+from engine_core.storage.local_store import prepare_duckdb_source
 
 
 def _clean_float(val: Any) -> float | None:
@@ -28,26 +30,30 @@ def _clean_float(val: Any) -> float | None:
 
 def run_hypothesis_test(
     *,
-    parquet_path: Path,
+    source: Path | pa.Table | None = None,
+    parquet_path: Path | None = None,
     allowed_columns: list[str],
     test: str,
     params: dict[str, Any],
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
-    pq = str(parquet_path)
+    resolved = source if source is not None else parquet_path
+    if resolved is None:
+        raise ValueError("Either source or parquet_path is required.")
     allowed_set = set(allowed_columns)
     alpha = float(params.get("alpha", 0.05))
     con = duckdb.connect(database=":memory:")
 
     try:
+        from_sql, from_params = prepare_duckdb_source(con, resolved, "__wb_stats_src")
         if test in ("shapiro_wilk", "ks_normal", "anderson_darling"):
             col = str(params["value_column"])
             if col not in allowed_set:
                 raise ValueError(f"Unknown column '{col}'.")
             qcol = quote_ident(col)
             rows = con.execute(
-                f"SELECT CAST({qcol} AS DOUBLE) FROM read_parquet(?) WHERE {qcol} IS NOT NULL USING SAMPLE 5000 ROWS",
-                [pq],
+                f"SELECT CAST({qcol} AS DOUBLE) FROM {from_sql} WHERE {qcol} IS NOT NULL USING SAMPLE 5000 ROWS",
+                [*from_params],
             ).fetchall()
             arr = np.array([float(r[0]) for r in rows], dtype=np.float64)
             if len(arr) < 8:
@@ -111,11 +117,11 @@ def run_hypothesis_test(
             top_groups = con.execute(
                 f"""
                 SELECT CAST({qg} AS VARCHAR) AS g, COUNT(*) AS c
-                FROM read_parquet(?)
+                FROM {from_sql}
                 WHERE {qv} IS NOT NULL AND {qg} IS NOT NULL
                 GROUP BY 1 ORDER BY 2 DESC LIMIT 8
                 """,
-                [pq],
+                [*from_params],
             ).fetchall()
             group_names = [str(r[0]) for r in top_groups]
 
@@ -135,11 +141,11 @@ def run_hypothesis_test(
                 g_rows = con.execute(
                     f"""
                     SELECT CAST({qv} AS DOUBLE)
-                    FROM read_parquet(?)
+                    FROM {from_sql}
                     WHERE CAST({qg} AS VARCHAR) = ? AND {qv} IS NOT NULL
                     LIMIT 50000
                     """,
-                    [pq, g],
+                    [*from_params, g],
                 ).fetchall()
                 arr = np.array([float(r[0]) for r in g_rows], dtype=np.float64)
                 if len(arr) >= 2:
@@ -200,12 +206,12 @@ def run_hypothesis_test(
             ct_rows = con.execute(
                 f"""
                 SELECT CAST({qa} AS VARCHAR), CAST({qb} AS VARCHAR), COUNT(*)
-                FROM read_parquet(?)
+                FROM {from_sql}
                 WHERE {qa} IS NOT NULL AND {qb} IS NOT NULL
                 GROUP BY 1, 2
                 LIMIT 100
                 """,
-                [pq],
+                [*from_params],
             ).fetchall()
             cats_a = sorted({str(r[0]) for r in ct_rows})[:10]
             cats_b = sorted({str(r[1]) for r in ct_rows})[:10]
@@ -253,7 +259,8 @@ def run_hypothesis_test(
 
 def run_diagnostics(
     *,
-    parquet_path: Path,
+    source: Path | pa.Table | None = None,
+    parquet_path: Path | None = None,
     allowed_columns: list[str],
     kind: str,
     columns: list[str],
@@ -261,7 +268,9 @@ def run_diagnostics(
     n_components: int = 4,
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
-    pq = str(parquet_path)
+    resolved = source if source is not None else parquet_path
+    if resolved is None:
+        raise ValueError("Either source or parquet_path is required.")
     allowed_set = set(allowed_columns)
     cols = [c for c in columns if c in allowed_set][:12]
     if len(cols) < 2:
@@ -269,6 +278,7 @@ def run_diagnostics(
 
     con = duckdb.connect(database=":memory:")
     try:
+        from_sql, from_params = prepare_duckdb_source(con, resolved, "__wb_diag_src")
         select_exprs = ", ".join(f"CAST({quote_ident(c)} AS DOUBLE)" for c in cols)
         not_nulls = " AND ".join(f"{quote_ident(c)} IS NOT NULL" for c in cols)
 
@@ -277,8 +287,8 @@ def run_diagnostics(
                 raise ValueError("target_column is required for Mutual Information.")
             qtgt = quote_ident(target_column)
             rows = con.execute(
-                f"SELECT {select_exprs}, CAST({qtgt} AS DOUBLE) FROM read_parquet(?) WHERE {not_nulls} AND {qtgt} IS NOT NULL LIMIT 25000",
-                [pq],
+                f"SELECT {select_exprs}, CAST({qtgt} AS DOUBLE) FROM {from_sql} WHERE {not_nulls} AND {qtgt} IS NOT NULL LIMIT 25000",
+                [*from_params],
             ).fetchall()
             if len(rows) < 20:
                 raise ValueError("At least 20 complete rows are required.")
@@ -302,8 +312,8 @@ def run_diagnostics(
             }
 
         rows = con.execute(
-            f"SELECT {select_exprs} FROM read_parquet(?) WHERE {not_nulls} LIMIT 25000",
-            [pq],
+            f"SELECT {select_exprs} FROM {from_sql} WHERE {not_nulls} LIMIT 25000",
+            [*from_params],
         ).fetchall()
         if len(rows) < 20:
             raise ValueError("At least 20 complete rows are required.")

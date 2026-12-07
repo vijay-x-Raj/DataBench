@@ -170,12 +170,31 @@ export function LeftSidebar() {
                           )}
                           <span className="truncate">{col.name}</span>
                         </span>
-                        <span
-                          className={`text-[10px] font-mono-tabular shrink-0 ${
-                            isSel ? "text-[#D6D2C4]" : "text-[#6B675E]"
-                          }`}
-                        >
-                          {physShort}
+                        <span className="flex items-center gap-1 shrink-0">
+                          {col.semantic_role && col.semantic_role !== "feature" && (
+                            <span
+                              className={`text-[9px] font-mono-tabular font-semibold px-1 rounded-[2px] uppercase ${
+                                isSel
+                                  ? "bg-[#35332D] text-[#FBFAF6]"
+                                  : col.semantic_role === "target"
+                                    ? "bg-[#FDECE9] text-[#B91C1C]"
+                                    : "bg-[#DFDCD0] text-[#5C5952]"
+                              }`}
+                            >
+                              {col.semantic_role === "target"
+                                ? "TGT"
+                                : col.semantic_role === "id"
+                                  ? "ID"
+                                  : "IGN"}
+                            </span>
+                          )}
+                          <span
+                            className={`text-[10px] font-mono-tabular ${
+                              isSel ? "text-[#D6D2C4]" : "text-[#6B675E]"
+                            }`}
+                          >
+                            {physShort}
+                          </span>
                         </span>
                       </button>
                     );
