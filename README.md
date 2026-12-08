@@ -16,6 +16,7 @@ A multi-tenant **Cloud SaaS Data Workbench** for Exploratory Data Analysis (EDA)
   - Next.js (App Router, TypeScript), Tailwind CSS v4, Zustand, TanStack Table + TanStack Virtual, and React Flow (`@xyflow/react`).
   - Workspaces for **Overview** (split-screen column profiler + virtualised Arrow grid), **Visualise** (scatter w/ regression & `>50k` 2D density binning, pairplot matrix, parallel coordinates, correlation heatmaps, box plots, contingency matrix, time-series, Mosaic cross-filtering), **Transform**, **Stats Lab**, **Pipeline DAG**, and **Export**.
 
+---
 
 ## Repository Structure
 
